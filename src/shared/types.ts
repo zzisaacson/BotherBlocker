@@ -12,7 +12,8 @@ export interface ExtensionSettings {
 export enum BlockingLevel {
   MILD = 'mild',
   MEDIUM = 'medium',
-  AGGRESSIVE = 'aggressive'
+  AGGRESSIVE = 'aggressive',
+  MAXIMUM = 'maximum'
 }
 
 export interface SiteStatus {

@@ -12,6 +12,8 @@ export class ScriptBlocker {
   private blockingLevel: BlockingLevel;
   private originalMethods: Map<string, any> = new Map();
   private mutationObserver: MutationObserver | null = null;
+  // Save original setInterval before we block it
+  private originalSetInterval = window.setInterval;
 
   constructor(blockingLevel: BlockingLevel = BlockingLevel.MEDIUM) {
     this.blockingLevel = blockingLevel;
@@ -40,14 +42,23 @@ export class ScriptBlocker {
     this.restoreScrolling();
 
     // Block popups and modals
-    if (this.blockingLevel === BlockingLevel.MEDIUM || this.blockingLevel === BlockingLevel.AGGRESSIVE) {
+    if (this.blockingLevel === BlockingLevel.MEDIUM ||
+        this.blockingLevel === BlockingLevel.AGGRESSIVE ||
+        this.blockingLevel === BlockingLevel.MAXIMUM) {
       this.blockPopups();
     }
 
     // Aggressive mode extras
-    if (this.blockingLevel === BlockingLevel.AGGRESSIVE) {
+    if (this.blockingLevel === BlockingLevel.AGGRESSIVE ||
+        this.blockingLevel === BlockingLevel.MAXIMUM) {
       this.blockModals();
       this.freezeTimers();
+    }
+
+    // Maximum mode - nuclear option
+    if (this.blockingLevel === BlockingLevel.MAXIMUM) {
+      this.removeAnimatedOverlays();
+      this.setupAggressiveOverlayMonitoring();
     }
 
     this.log('Script blocking activated');
@@ -483,7 +494,8 @@ export class ScriptBlocker {
     forceScrollRestoration();
 
     // Re-enable scrolling frequently to catch any attempts to block it
-    const scrollRestoreInterval = setInterval(() => {
+    // Use original setInterval so we don't block our own monitoring
+    const scrollRestoreInterval = this.originalSetInterval.call(window, () => {
       if (!this.isActive) {
         clearInterval(scrollRestoreInterval);
         return;
@@ -499,6 +511,194 @@ export class ScriptBlocker {
     window.addEventListener('scroll', preventScrollBlock, { passive: true });
     window.addEventListener('wheel', preventScrollBlock, { passive: true });
     window.addEventListener('touchmove', preventScrollBlock, { passive: true });
+  }
+
+  /**
+   * Remove animated overlays (Maximum mode)
+   * Aggressively detects and removes elements that overlay content
+   */
+  private removeAnimatedOverlays(): void {
+    this.log('Maximum mode: Scanning for animated overlays');
+
+    const allElements = document.querySelectorAll('*');
+    const elementsToRemove: HTMLElement[] = [];
+
+    allElements.forEach(element => {
+      const htmlElement = element as HTMLElement;
+
+      // Skip essential elements
+      if (this.isEssentialElement(htmlElement)) {
+        return;
+      }
+
+      const styles = window.getComputedStyle(htmlElement);
+      const rect = htmlElement.getBoundingClientRect();
+
+      // Check if element is an overlay candidate
+      if (this.isLikelyOverlay(htmlElement, styles, rect)) {
+        elementsToRemove.push(htmlElement);
+      }
+    });
+
+    // Remove detected overlays
+    elementsToRemove.forEach(element => {
+      this.log(`Maximum mode: Removing overlay element: ${element.tagName}.${element.className}`);
+      element.remove();
+    });
+
+    this.log(`Maximum mode: Removed ${elementsToRemove.length} overlay elements`);
+  }
+
+  /**
+   * Check if element is essential (should never be removed)
+   */
+  private isEssentialElement(element: HTMLElement): boolean {
+    const tagName = element.tagName.toLowerCase();
+
+    // Never remove these essential elements
+    const essentialTags = ['html', 'head', 'body', 'main', 'article', 'section', 'nav', 'header', 'footer'];
+    if (essentialTags.includes(tagName)) {
+      return true;
+    }
+
+    // Don't remove elements with important roles
+    const role = element.getAttribute('role');
+    const essentialRoles = ['main', 'navigation', 'article', 'banner'];
+    if (role && essentialRoles.includes(role)) {
+      return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * Heuristic to detect if element is likely an annoying overlay
+   */
+  private isLikelyOverlay(element: HTMLElement, styles: CSSStyleDeclaration, rect: DOMRect): boolean {
+    const position = styles.position;
+    const zIndex = parseInt(styles.zIndex || '0');
+    const display = styles.display;
+    const visibility = styles.visibility;
+    const opacity = parseFloat(styles.opacity || '1');
+
+    // Must be visible
+    if (display === 'none' || visibility === 'hidden' || opacity === 0) {
+      return false;
+    }
+
+    // Must be positioned (fixed or absolute)
+    if (position !== 'fixed' && position !== 'absolute') {
+      return false;
+    }
+
+    // Score-based system for overlay detection
+    let overlayScore = 0;
+
+    // High z-index is very suspicious
+    if (zIndex > 9999) overlayScore += 50;
+    else if (zIndex > 999) overlayScore += 30;
+    else if (zIndex > 100) overlayScore += 10;
+
+    // Fixed position covering viewport
+    if (position === 'fixed') {
+      const coversWidth = rect.width > window.innerWidth * 0.7;
+      const coversHeight = rect.height > window.innerHeight * 0.7;
+
+      if (coversWidth && coversHeight) overlayScore += 40;
+      else if (coversWidth || coversHeight) overlayScore += 20;
+
+      // Bottom/top bars that slide in (very common annoying pattern)
+      const isBottomBar = rect.bottom >= window.innerHeight - 10 && rect.height > 50;
+      const isTopBar = rect.top <= 10 && rect.height > 50;
+
+      if ((isBottomBar || isTopBar) && rect.width > window.innerWidth * 0.8) {
+        overlayScore += 35; // Big boost for sticky bars
+        this.log(`Detected ${isBottomBar ? 'bottom' : 'top'} bar: ${element.className}`);
+      }
+    }
+
+    // Check for animations/transitions (common in popups)
+    const hasAnimation = styles.animation !== 'none' && styles.animation !== '';
+    const hasTransition = styles.transition !== 'none' && styles.transition !== '';
+    if (hasAnimation || hasTransition) overlayScore += 15;
+
+    // Semi-transparent background (common for modal backdrops)
+    const bgColor = styles.backgroundColor;
+    if (bgColor && bgColor.includes('rgba')) {
+      const alphaMatch = bgColor.match(/rgba\([^)]*,\s*([0-9.]+)\)/);
+      if (alphaMatch && parseFloat(alphaMatch[1]) < 0.9) {
+        overlayScore += 20;
+      }
+    }
+
+    // Check class and ID names for overlay keywords
+    const className = element.className?.toString().toLowerCase() || '';
+    const id = element.id?.toLowerCase() || '';
+
+    const overlayKeywords = [
+      'modal', 'popup', 'overlay', 'backdrop', 'lightbox', 'dialog',
+      'notification', 'banner', 'interstitial', 'paywall', 'subscribe',
+      'newsletter', 'cookie', 'consent', 'gdpr', 'signup', 'sign-up',
+      'register', 'account', 'promo', 'promotion'
+    ];
+
+    const hasOverlayKeyword = overlayKeywords.some(keyword =>
+      className.includes(keyword) || id.includes(keyword)
+    );
+    if (hasOverlayKeyword) overlayScore += 25;
+
+    // Centered elements with high z-index (common popup pattern)
+    const left = styles.left;
+    const right = styles.right;
+    const top = styles.top;
+    const transform = styles.transform;
+
+    const isCentered = (
+      (left === '50%' || right === '50%' || top === '50%') ||
+      transform.includes('translate')
+    );
+    if (isCentered && zIndex > 100) overlayScore += 20;
+
+    // Elements that block pointer events to underlying content
+    const pointerEvents = styles.pointerEvents;
+    if (pointerEvents === 'auto' && position === 'fixed' && zIndex > 100) {
+      overlayScore += 15;
+    }
+
+    // Threshold: 40+ points = likely an overlay (lowered from 50)
+    const isOverlay = overlayScore >= 40;
+
+    // Log candidates with scores >= 30 for debugging
+    if (overlayScore >= 30) {
+      this.log(`${isOverlay ? 'REMOVING' : 'Candidate'} overlay (score: ${overlayScore}): ${element.tagName}.${className || id} - pos:${position}, z:${zIndex}, ${rect.width}x${rect.height}`);
+    }
+
+    return isOverlay;
+  }
+
+  /**
+   * Set up aggressive monitoring for new overlays (Maximum mode)
+   */
+  private setupAggressiveOverlayMonitoring(): void {
+    this.log('Maximum mode: Setting up aggressive overlay monitoring (every 500ms)');
+
+    let scanCount = 0;
+
+    // Use original setInterval so we don't block our own monitoring
+    const scanInterval = this.originalSetInterval.call(window, () => {
+      if (!this.isActive) {
+        clearInterval(scanInterval);
+        this.log('Maximum mode: Stopping aggressive monitoring');
+        return;
+      }
+
+      scanCount++;
+      if (scanCount <= 10 || scanCount % 10 === 0) {
+        this.log(`Maximum mode: Periodic scan #${scanCount}`);
+      }
+
+      this.removeAnimatedOverlays();
+    }, 500);
   }
 
   /**
