@@ -1,0 +1,19 @@
+{
+  "name": "bother-blocker",
+  "version": "1.0.0",
+  "description": "Chrome extension that blocks JavaScript execution after initial page load to prevent popups and layout shifts",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/chrome": "^0.0.268",
+    "@types/node": "^20.12.7",
+    "typescript": "^5.4.5",
+    "vite": "^5.2.10",
+    "vite-plugin-web-extension": "^4.1.6"
+  }
+}
