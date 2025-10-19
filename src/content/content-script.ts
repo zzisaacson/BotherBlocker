@@ -116,6 +116,21 @@ class BotherBlockerContent {
 
     this.log(`Saving stats: ${stats.blockedScripts} scripts blocked, active: ${stats.isActive}`);
     await saveSiteStatus(status);
+
+    // Update badge with blocked count
+    this.updateBadge(stats.blockedScripts);
+  }
+
+  /**
+   * Update the extension badge with blocked count
+   */
+  private updateBadge(count: number): void {
+    chrome.runtime.sendMessage({
+      type: 'UPDATE_BADGE',
+      count: count
+    }).catch(() => {
+      // Ignore errors if service worker isn't ready
+    });
   }
 
   /**
