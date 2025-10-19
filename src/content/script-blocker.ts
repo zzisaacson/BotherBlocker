@@ -9,6 +9,7 @@ export class ScriptBlocker {
   private isActive = false;
   private blockedScripts = 0;
   private blockedIframes = 0;
+  private blockedOverlays = 0;
   private blockingLevel: BlockingLevel;
   private originalMethods: Map<string, any> = new Map();
   private mutationObserver: MutationObserver | null = null;
@@ -351,6 +352,7 @@ export class ScriptBlocker {
       if ((position === 'fixed' || position === 'absolute') && zIndex > 100) {
         this.log(`Removing dynamically added overlay: ${element.className || element.id}`);
         element.remove();
+        this.blockedOverlays++;
         return;
       }
     }
@@ -367,6 +369,7 @@ export class ScriptBlocker {
       if (width > window.innerWidth * 0.8 && height > window.innerHeight * 0.8) {
         this.log(`Removing high z-index overlay element`);
         element.remove();
+        this.blockedOverlays++;
       }
     }
   }
@@ -414,6 +417,7 @@ export class ScriptBlocker {
           if ((position === 'fixed' || position === 'absolute') && zIndex > 100) {
             this.log(`Removing overlay element: ${selector}`);
             htmlElement.remove();
+            this.blockedOverlays++;
           }
         });
       } catch (e) {
@@ -434,6 +438,7 @@ export class ScriptBlocker {
       if (zIndex > 999 && width > window.innerWidth * 0.8 && height > window.innerHeight * 0.8) {
         this.log(`Removing high z-index overlay element`);
         htmlElement.remove();
+        this.blockedOverlays++;
       }
     });
   }
@@ -544,6 +549,7 @@ export class ScriptBlocker {
     elementsToRemove.forEach(element => {
       this.log(`Maximum mode: Removing overlay element: ${element.tagName}.${element.className}`);
       element.remove();
+      this.blockedOverlays++;
     });
 
     this.log(`Maximum mode: Removed ${elementsToRemove.length} overlay elements`);
@@ -556,15 +562,24 @@ export class ScriptBlocker {
     const tagName = element.tagName.toLowerCase();
 
     // Never remove these essential elements
-    const essentialTags = ['html', 'head', 'body', 'main', 'article', 'section', 'nav', 'header', 'footer'];
+    const essentialTags = ['html', 'head', 'body', 'main', 'article', 'section', 'nav', 'header', 'footer', 'form'];
     if (essentialTags.includes(tagName)) {
       return true;
     }
 
     // Don't remove elements with important roles
     const role = element.getAttribute('role');
-    const essentialRoles = ['main', 'navigation', 'article', 'banner'];
+    const essentialRoles = ['main', 'navigation', 'article', 'banner', 'dialog', 'alertdialog', 'form'];
     if (role && essentialRoles.includes(role)) {
+      return true;
+    }
+
+    // Don't remove elements with these legitimate keywords
+    const className = element.className?.toString().toLowerCase() || '';
+    const id = element.id?.toLowerCase() || '';
+    const legitimateKeywords = ['checkout', 'payment', 'cart'];
+
+    if (legitimateKeywords.some(keyword => className.includes(keyword) || id.includes(keyword))) {
       return true;
     }
 
@@ -595,24 +610,24 @@ export class ScriptBlocker {
     let overlayScore = 0;
 
     // High z-index is very suspicious
-    if (zIndex > 9999) overlayScore += 50;
-    else if (zIndex > 999) overlayScore += 30;
-    else if (zIndex > 100) overlayScore += 10;
+    if (zIndex > 9999) overlayScore += 35;
+    else if (zIndex > 999) overlayScore += 20;
+    else if (zIndex > 100) overlayScore += 5;
 
     // Fixed position covering viewport
     if (position === 'fixed') {
-      const coversWidth = rect.width > window.innerWidth * 0.7;
-      const coversHeight = rect.height > window.innerHeight * 0.7;
+      const coversWidth = rect.width > window.innerWidth * 0.8;
+      const coversHeight = rect.height > window.innerHeight * 0.8;
 
-      if (coversWidth && coversHeight) overlayScore += 40;
-      else if (coversWidth || coversHeight) overlayScore += 20;
+      if (coversWidth && coversHeight) overlayScore += 30;
+      else if (coversWidth || coversHeight) overlayScore += 15;
 
       // Bottom/top bars that slide in (very common annoying pattern)
-      const isBottomBar = rect.bottom >= window.innerHeight - 10 && rect.height > 50;
-      const isTopBar = rect.top <= 10 && rect.height > 50;
+      const isBottomBar = rect.bottom >= window.innerHeight - 10 && rect.height > 50 && rect.height < 200;
+      const isTopBar = rect.top <= 10 && rect.height > 50 && rect.height < 200;
 
-      if ((isBottomBar || isTopBar) && rect.width > window.innerWidth * 0.8) {
-        overlayScore += 35; // Big boost for sticky bars
+      if ((isBottomBar || isTopBar) && rect.width > window.innerWidth * 0.9) {
+        overlayScore += 40; // Strong signal for sticky bars
         this.log(`Detected ${isBottomBar ? 'bottom' : 'top'} bar: ${element.className}`);
       }
     }
@@ -620,34 +635,45 @@ export class ScriptBlocker {
     // Check for animations/transitions (common in popups)
     const hasAnimation = styles.animation !== 'none' && styles.animation !== '';
     const hasTransition = styles.transition !== 'none' && styles.transition !== '';
-    if (hasAnimation || hasTransition) overlayScore += 15;
+    if (hasAnimation || hasTransition) overlayScore += 10;
 
     // Semi-transparent background (common for modal backdrops)
     const bgColor = styles.backgroundColor;
     if (bgColor && bgColor.includes('rgba')) {
       const alphaMatch = bgColor.match(/rgba\([^)]*,\s*([0-9.]+)\)/);
-      if (alphaMatch && parseFloat(alphaMatch[1]) < 0.9) {
-        overlayScore += 20;
+      if (alphaMatch && parseFloat(alphaMatch[1]) < 0.9 && parseFloat(alphaMatch[1]) > 0) {
+        overlayScore += 25; // Strong signal for backdrop overlays
       }
     }
 
-    // Check class and ID names for overlay keywords
+    // Check class and ID names for ANNOYING overlay keywords (reduced list, more specific)
     const className = element.className?.toString().toLowerCase() || '';
     const id = element.id?.toLowerCase() || '';
 
-    const overlayKeywords = [
-      'modal', 'popup', 'overlay', 'backdrop', 'lightbox', 'dialog',
-      'notification', 'banner', 'interstitial', 'paywall', 'subscribe',
-      'newsletter', 'cookie', 'consent', 'gdpr', 'signup', 'sign-up',
-      'register', 'account', 'promo', 'promotion'
+    const annoyingKeywords = [
+      'overlay', 'backdrop', 'lightbox', 'interstitial', 'paywall',
+      'newsletter', 'cookie-banner', 'consent', 'gdpr', 'promo', 'promotion',
+      'notification-bar', 'sticky-banner'
     ];
 
-    const hasOverlayKeyword = overlayKeywords.some(keyword =>
+    const hasAnnoyingKeyword = annoyingKeywords.some(keyword =>
       className.includes(keyword) || id.includes(keyword)
     );
-    if (hasOverlayKeyword) overlayScore += 25;
+    if (hasAnnoyingKeyword) overlayScore += 20;
 
-    // Centered elements with high z-index (common popup pattern)
+    // Check for marketing/signup language in text content
+    const textContent = element.textContent?.toLowerCase() || '';
+    const marketingPhrases = [
+      'free access', 'sign up', 'subscribe', 'newsletter', 'get started',
+      'create account', 'join now', 'register now', 'unlock'
+    ];
+    const hasMarketingText = marketingPhrases.some(phrase => textContent.includes(phrase));
+    if (hasMarketingText && textContent.length > 50) {
+      overlayScore += 25; // Strong signal for marketing prompts
+      this.log(`Detected marketing language: "${textContent.substring(0, 50)}..."`);
+    }
+
+    // Centered elements with high z-index (common popup pattern) - reduced score
     const left = styles.left;
     const right = styles.right;
     const top = styles.top;
@@ -657,19 +683,19 @@ export class ScriptBlocker {
       (left === '50%' || right === '50%' || top === '50%') ||
       transform.includes('translate')
     );
-    if (isCentered && zIndex > 100) overlayScore += 20;
+    if (isCentered && zIndex > 500) overlayScore += 15;
 
     // Elements that block pointer events to underlying content
     const pointerEvents = styles.pointerEvents;
-    if (pointerEvents === 'auto' && position === 'fixed' && zIndex > 100) {
-      overlayScore += 15;
+    if (pointerEvents === 'auto' && position === 'fixed' && zIndex > 500) {
+      overlayScore += 10;
     }
 
-    // Threshold: 40+ points = likely an overlay (lowered from 50)
-    const isOverlay = overlayScore >= 40;
+    // Threshold: 55+ points = likely an annoying overlay (slight reduction to catch marketing prompts)
+    const isOverlay = overlayScore >= 55;
 
-    // Log candidates with scores >= 30 for debugging
-    if (overlayScore >= 30) {
+    // Log candidates with scores >= 40 for debugging
+    if (overlayScore >= 40) {
       this.log(`${isOverlay ? 'REMOVING' : 'Candidate'} overlay (score: ${overlayScore}): ${element.tagName}.${className || id} - pos:${position}, z:${zIndex}, ${rect.width}x${rect.height}`);
     }
 
@@ -708,6 +734,7 @@ export class ScriptBlocker {
     return {
       blockedScripts: this.blockedScripts,
       blockedIframes: this.blockedIframes,
+      blockedOverlays: this.blockedOverlays,
       isActive: this.isActive
     };
   }

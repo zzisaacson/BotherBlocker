@@ -25,8 +25,8 @@
 
       <!-- Delay Settings -->
       <div class="control-group">
-        <label for="delaySlider">Activation Delay: <span id="delayValue">1.0</span>s</label>
-        <input type="range" id="delaySlider" min="0.1" max="10" value="1" step="0.1">
+        <label for="delaySlider">Activation Delay: <span id="delayValue">0.1</span>s</label>
+        <input type="range" id="delaySlider" min="0.1" max="10" value="0.1" step="0.1">
         <p class="help-text">Time to wait before blocking scripts (0.1s = instant)</p>
       </div>
 
@@ -35,8 +35,8 @@
         <label for="blockingLevel">Blocking Level</label>
         <select id="blockingLevel">
           <option value="mild">Mild - Scripts only</option>
-          <option value="medium" selected>Medium - Scripts + iframes</option>
-          <option value="aggressive">Aggressive - Everything</option>
+          <option value="medium">Medium - Scripts + iframes</option>
+          <option value="aggressive" selected>Aggressive - Everything</option>
           <option value="maximum">Maximum - Nuclear (may break sites)</option>
         </select>
         <p class="help-text">Maximum aggressively removes all overlays</p>
@@ -79,6 +79,10 @@
     </main>
 
     <footer>
+      <div class="mission">
+        <p>✨ Taking back the web, one popup at a time.</p>
+        <p>If BotherBlocker helped you, consider <a href="https://buymeacoffee.com/botherblocker" target="_blank" rel="noopener">buying me a coffee</a> ☕</p>
+      </div>
       <p class="version">v1.0.0</p>
     </footer>
   </div>

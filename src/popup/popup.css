@@ -290,9 +290,39 @@ footer {
   padding: 15px;
   text-align: center;
   border-top: 1px solid #e0e0e0;
+  background: #f8f9fa;
+}
+
+.mission {
+  margin-bottom: 12px;
+}
+
+.mission p {
+  margin: 8px 0;
+  font-size: 13px;
+  color: #555;
+  line-height: 1.5;
+}
+
+.mission p:first-child {
+  font-weight: 500;
+  color: #333;
+}
+
+.mission a {
+  color: #667eea;
+  text-decoration: none;
+  font-weight: 500;
+  transition: color 0.2s;
+}
+
+.mission a:hover {
+  color: #5568d3;
+  text-decoration: underline;
 }
 
 .version {
   font-size: 11px;
   color: #999;
+  margin: 0;
 }

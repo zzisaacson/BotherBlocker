@@ -107,18 +107,20 @@ class BotherBlockerContent {
     if (!this.blocker) return;
 
     const stats = this.blocker.getStats();
+    const totalBlocked = stats.blockedScripts + stats.blockedIframes + stats.blockedOverlays;
+
     const status: SiteStatus = {
       domain: this.domain,
       enabled: stats.isActive,
-      scriptsBlocked: stats.blockedScripts,
+      scriptsBlocked: totalBlocked,
       activatedAt: Date.now()
     };
 
-    this.log(`Saving stats: ${stats.blockedScripts} scripts blocked, active: ${stats.isActive}`);
+    this.log(`Saving stats: ${totalBlocked} total blocked (${stats.blockedScripts} scripts, ${stats.blockedIframes} iframes, ${stats.blockedOverlays} overlays), active: ${stats.isActive}`);
     await saveSiteStatus(status);
 
-    // Update badge with blocked count
-    this.updateBadge(stats.blockedScripts);
+    // Update badge with total blocked count
+    this.updateBadge(totalBlocked);
   }
 
   /**

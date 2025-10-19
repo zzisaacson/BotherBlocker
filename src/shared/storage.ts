@@ -3,7 +3,7 @@
  */
 
 import { ExtensionSettings, DEFAULT_SETTINGS, SiteStatus } from './types';
-import { STORAGE_KEYS } from './constants';
+import { STORAGE_KEYS, TRUSTED_DOMAINS } from './constants';
 
 // Re-export DEFAULT_SETTINGS for convenience
 export { DEFAULT_SETTINGS } from './types';
@@ -13,7 +13,8 @@ export { DEFAULT_SETTINGS } from './types';
  */
 export async function getSettings(): Promise<ExtensionSettings> {
   const result = await chrome.storage.sync.get(STORAGE_KEYS.SETTINGS);
-  return result[STORAGE_KEYS.SETTINGS] || DEFAULT_SETTINGS;
+  const settings = result[STORAGE_KEYS.SETTINGS] || DEFAULT_SETTINGS;
+  return settings;
 }
 
 /**
@@ -42,7 +43,6 @@ export async function getSiteStatus(domain: string): Promise<SiteStatus | null> 
   const result = await chrome.storage.local.get(STORAGE_KEYS.SITE_STATUSES);
   const statuses = result[STORAGE_KEYS.SITE_STATUSES] || {};
   const status = statuses[domain] || null;
-  console.log(`[Storage] Retrieved site status for ${domain}:`, status);
   return status;
 }
 
@@ -56,13 +56,38 @@ export async function saveSiteStatus(status: SiteStatus): Promise<void> {
   await chrome.storage.local.set({
     [STORAGE_KEYS.SITE_STATUSES]: statuses
   });
-  console.log(`[Storage] Saved site status for ${status.domain}:`, status);
 }
 
 /**
- * Check if a domain is whitelisted
+ * Check if a domain is in the trusted list
+ */
+export function isTrustedDomain(domain: string): boolean {
+  // Check for exact match
+  if (TRUSTED_DOMAINS.includes(domain as any)) {
+    return true;
+  }
+
+  // Check if domain ends with any trusted domain (for subdomains)
+  // e.g., "www.chase.com" matches "chase.com"
+  return TRUSTED_DOMAINS.some(trusted => {
+    if (trusted === 'edu') {
+      // Special case: all .edu domains
+      return domain.endsWith('.edu');
+    }
+    return domain === trusted || domain.endsWith('.' + trusted);
+  });
+}
+
+/**
+ * Check if a domain is whitelisted (either manually or trusted)
  */
 export async function isWhitelisted(domain: string): Promise<boolean> {
+  // First check if it's a trusted domain
+  if (isTrustedDomain(domain)) {
+    return true;
+  }
+
+  // Then check user's manual whitelist
   const settings = await getSettings();
   return settings.whitelistedDomains.includes(domain);
 }

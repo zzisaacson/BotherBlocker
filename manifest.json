@@ -4,9 +4,7 @@
   "version": "1.0.0",
   "description": "Blocks JavaScript execution after initial page load to prevent annoying popups and layout shifts",
   "permissions": [
-    "storage",
-    "activeTab",
-    "scripting"
+    "storage"
   ],
   "host_permissions": [
     "<all_urls>"

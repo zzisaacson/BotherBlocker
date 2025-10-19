@@ -30,8 +30,8 @@ export interface StorageData {
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
   enabled: true,
-  delaySeconds: 1,
-  blockingLevel: BlockingLevel.MEDIUM,
+  delaySeconds: 0.1,
+  blockingLevel: BlockingLevel.AGGRESSIVE,
   whitelistedDomains: []
 };
 

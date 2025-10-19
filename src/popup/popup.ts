@@ -8,7 +8,8 @@ import {
   getSiteStatus,
   getDomainFromUrl,
   addToWhitelist,
-  removeFromWhitelist
+  removeFromWhitelist,
+  isTrustedDomain
 } from '../shared/storage';
 import { ExtensionSettings, BlockingLevel } from '../shared/types';
 
@@ -72,10 +73,32 @@ class PopupUI {
     if (!this.currentDomain) return;
 
     const status = await getSiteStatus(this.currentDomain);
+    const trusted = isTrustedDomain(this.currentDomain);
     const whitelisted = this.settings?.whitelistedDomains.includes(this.currentDomain);
+    const globallyEnabled = this.settings?.enabled ?? true;
 
     const scriptsBlockedEl = document.getElementById('scriptsBlocked');
     const siteStatusEl = document.getElementById('siteStatus');
+
+    // If extension is globally disabled, always show as disabled
+    if (!globallyEnabled) {
+      if (scriptsBlockedEl) scriptsBlockedEl.textContent = '0';
+      if (siteStatusEl) {
+        siteStatusEl.textContent = 'Disabled (Global)';
+        siteStatusEl.style.color = '#6c757d';
+      }
+      return;
+    }
+
+    // If it's a trusted domain, show special status
+    if (trusted) {
+      if (scriptsBlockedEl) scriptsBlockedEl.textContent = '0';
+      if (siteStatusEl) {
+        siteStatusEl.textContent = 'Disabled (Trusted Site)';
+        siteStatusEl.style.color = '#28a745'; // Green to indicate it's a good thing
+      }
+      return;
+    }
 
     if (status) {
       if (scriptsBlockedEl) scriptsBlockedEl.textContent = String(status.scriptsBlocked);
@@ -104,6 +127,29 @@ class PopupUI {
   }
 
   private setupEventListeners(): void {
+    // Enabled toggle - save immediately when changed (but don't reload)
+    const enabledToggle = document.getElementById('enabledToggle') as HTMLInputElement;
+    enabledToggle?.addEventListener('change', async () => {
+      if (!this.settings) return;
+
+      this.settings.enabled = enabledToggle.checked;
+      await saveSettings(this.settings);
+
+      // Update UI to show the change took effect
+      await this.loadSiteStatus();
+
+      // Show message that page needs reload to take effect
+      const saveStatus = document.getElementById('saveStatus');
+      if (saveStatus) {
+        saveStatus.textContent = enabledToggle.checked ?
+          'Extension enabled. Reload page to activate.' :
+          'Extension disabled. Reload page to deactivate.';
+        setTimeout(() => {
+          saveStatus.textContent = '';
+        }, 3000);
+      }
+    });
+
     // Delay slider
     const delaySlider = document.getElementById('delaySlider') as HTMLInputElement;
     const delayValue = document.getElementById('delayValue');
@@ -124,11 +170,10 @@ class PopupUI {
   private async saveSettings(): Promise<void> {
     if (!this.settings) return;
 
-    const enabledToggle = document.getElementById('enabledToggle') as HTMLInputElement;
     const delaySlider = document.getElementById('delaySlider') as HTMLInputElement;
     const blockingLevel = document.getElementById('blockingLevel') as HTMLSelectElement;
 
-    this.settings.enabled = enabledToggle.checked;
+    // Note: enabled toggle is saved immediately on change, so we don't update it here
     this.settings.delaySeconds = parseFloat(delaySlider.value);
     this.settings.blockingLevel = blockingLevel.value as BlockingLevel;
 
@@ -137,7 +182,7 @@ class PopupUI {
     // Show save confirmation
     const saveStatus = document.getElementById('saveStatus');
     if (saveStatus) {
-      saveStatus.textContent = 'Settings saved! Reloading pages...';
+      saveStatus.textContent = 'Settings saved! Reloading page...';
       setTimeout(() => {
         saveStatus.textContent = '';
       }, 3000);
